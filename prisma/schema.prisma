@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum SimStatus {
+  PENDING // commandée, en cours d'envoi par Netwo
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum OrderStatus {
+  CONFIRMED // transmise à Netwo
+  FAILED
+}
+
+enum InvoiceStatus {
+  DRAFT // facture du mois en cours, s'incrémente à chaque nouvelle SIM
+  FINALIZED // mois clôturé, surplus ajouté
+}
+
+/// Entreprise cliente de SYIT
+model Client {
+  id             String    @id @default(cuid())
+  name           String
+  /// Identifiant du client dans Tiime (le client y existe déjà)
+  tiimeClientId  String
+  /// Identifiant du client / sous-compte côté Netwo
+  netwoAccountId String?
+  createdAt      DateTime  @default(now())
+  users          User[]
+  sims           Sim[]
+  orders         Order[]
+  invoices       Invoice[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(CLIENT)
+  clientId     String?
+  client       Client?  @relation(fields: [clientId], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+model Sim {
+  id           String     @id @default(cuid())
+  clientId     String
+  client       Client     @relation(fields: [clientId], references: [id])
+  orderId      String?
+  order        Order?     @relation(fields: [orderId], references: [id])
+  /// Identifiant de la ligne chez Netwo
+  netwoLineId  String     @unique
+  iccid        String?
+  msisdn       String?
+  label        String?
+  status       SimStatus  @default(PENDING)
+  activatedAt  DateTime?
+  terminatedAt DateTime?
+  createdAt    DateTime   @default(now())
+  usages       SimUsage[]
+
+  @@index([clientId])
+}
+
+/// Consommation d'une SIM sur une période (mois), synchronisée depuis Netwo
+model SimUsage {
+  id           String   @id @default(cuid())
+  simId        String
+  sim          Sim      @relation(fields: [simId], references: [id], onDelete: Cascade)
+  /// Format "YYYY-MM"
+  period       String
+  dataMb       Float    @default(0)
+  voiceMinutes Float    @default(0)
+  smsCount     Int      @default(0)
+  syncedAt     DateTime @default(now())
+
+  @@unique([simId, period])
+}
+
+model Order {
+  id               String      @id @default(cuid())
+  clientId         String
+  client           Client      @relation(fields: [clientId], references: [id])
+  createdById      String
+  quantity         Int
+  shippingName     String
+  shippingAddress  String
+  shippingZip      String
+  shippingCity     String
+  status           OrderStatus @default(CONFIRMED)
+  netwoOrderId     String?
+  errorMessage     String?
+  createdAt        DateTime    @default(now())
+  sims             Sim[]
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  clientId       String
+  client         Client        @relation(fields: [clientId], references: [id])
+  /// Format "YYYY-MM"
+  period         String
+  status         InvoiceStatus @default(DRAFT)
+  tiimeInvoiceId String?
+  totalHtCents   Int           @default(0)
+  createdAt      DateTime      @default(now())
+  finalizedAt    DateTime?
+  lines          InvoiceLine[]
+
+  @@unique([clientId, period])
+}
+
+model InvoiceLine {
+  id             String   @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description    String
+  quantity       Float
+  unitPriceCents Int
+  totalCents     Int
+  /// La ligne a bien été poussée sur la facture Tiime (sinon réessayée plus tard)
+  syncedToTiime  Boolean  @default(false)
+  createdAt      DateTime @default(now())
+}
