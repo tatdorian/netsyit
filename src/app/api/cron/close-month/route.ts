@@ -1,18 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { isCronAuthorized } from "@/lib/cron";
 import { currentPeriod, parsePeriod, previousPeriod } from "@/lib/period";
 import { closePeriod } from "@/lib/services/invoicing";
 
 export const dynamic = "force-dynamic";
-
-function authorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  const header = req.headers.get("authorization") ?? "";
-  if (!secret || secret === "change-me") return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(header);
-  return expected.length === given.length && timingSafeEqual(expected, given);
-}
 
 /**
  * POST /api/cron/close-month[?period=YYYY-MM]
@@ -20,7 +11,7 @@ function authorized(req: NextRequest): boolean {
  * Par défaut, clôture le mois précédent. À planifier le 1er de chaque mois.
  */
 export async function POST(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!isCronAuthorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const period = req.nextUrl.searchParams.get("period") ?? previousPeriod(currentPeriod());
   try {
     parsePeriod(period);

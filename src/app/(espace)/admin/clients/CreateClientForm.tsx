@@ -6,7 +6,7 @@ import { createClientAction } from "./actions";
 const FIELDS = [
   { name: "name", label: "Raison sociale", type: "text" },
   { name: "tiimeClientId", label: "ID client Tiime", type: "text" },
-  { name: "netwoAccountId", label: "ID compte Netwo (optionnel)", type: "text" },
+  { name: "siret", label: "SIRET (transmis à Netwo)", type: "text" },
   { name: "userName", label: "Nom du contact", type: "text" },
   { name: "userEmail", label: "Email de connexion", type: "email" },
   { name: "userPassword", label: "Mot de passe provisoire", type: "password" },
@@ -26,7 +26,7 @@ export function CreateClientForm() {
             type={f.type}
             className="input"
             defaultValue={state?.ok ? undefined : state?.values?.[f.name]}
-            required={f.name !== "netwoAccountId"}
+            required
             autoComplete={f.type === "password" ? "new-password" : "off"}
           />
           {state?.fieldErrors?.[f.name]?.[0] && (

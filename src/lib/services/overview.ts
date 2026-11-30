@@ -2,13 +2,13 @@ import { computeMonthlyBill, isSimBilledInPeriod } from "../billing";
 import { getPricingConfig } from "../config";
 import { prisma } from "../db";
 import { periodEnd, periodStart, type Period } from "../period";
-import { syncUsage } from "./usage";
+import { lastSyncAt, syncNetwo } from "./usage";
 
 /** Vue d'ensemble d'un client sur un mois : cartes, consommation, estimation de facture. */
 export async function getClientOverview(clientId: string, period: Period) {
   let syncError: string | null = null;
   try {
-    await syncUsage(clientId, period);
+    await syncNetwo({ periods: [period] });
   } catch (e) {
     syncError = e instanceof Error ? e.message : String(e);
     console.error("[netwo] synchronisation de la consommation échouée", e);
@@ -29,6 +29,9 @@ export async function getClientOverview(clientId: string, period: Period) {
       label: sim.label,
       iccid: sim.iccid,
       msisdn: sim.msisdn,
+      type: sim.type,
+      hasEsimCode: !!sim.esimActivationCode,
+      terminatedAt: sim.terminatedAt,
       status: sim.status,
       createdAt: sim.createdAt,
       billed: isSimBilledInPeriod(sim, start, end),
@@ -56,8 +59,9 @@ export async function getClientOverview(clientId: string, period: Period) {
     active: rows.filter((r) => r.status === "ACTIVE").length,
     pending: rows.filter((r) => r.status === "PENDING").length,
     suspended: rows.filter((r) => r.status === "SUSPENDED").length,
-    terminated: rows.filter((r) => r.status === "TERMINATED").length,
+    terminationScheduled: rows.filter((r) => r.status === "TERMINATION_SCHEDULED").length,
+    terminated: rows.filter((r) => r.status === "TERMINATED" || r.status === "CANCELLED").length,
   };
 
-  return { period, rows, totals, bill, counts, pricing, syncError };
+  return { period, rows, totals, bill, counts, pricing, syncError, lastSyncAt: await lastSyncAt() };
 }

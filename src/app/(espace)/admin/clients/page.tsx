@@ -13,7 +13,7 @@ export default async function AdminClientsPage() {
   const clients = await prisma.client.findMany({
     orderBy: { name: "asc" },
     include: {
-      _count: { select: { sims: { where: { status: { not: "TERMINATED" } } } } },
+      _count: { select: { sims: { where: { status: { notIn: ["TERMINATED", "CANCELLED"] } } } } },
       invoices: { where: { period } },
       users: { select: { email: true }, take: 1 },
     },
@@ -31,7 +31,7 @@ export default async function AdminClientsPage() {
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Tiime / Netwo</th>
+              <th className="px-4 py-3 font-medium">ID Tiime / SIRET</th>
               <th className="px-4 py-3 text-right font-medium">SIM en service</th>
               <th className="px-4 py-3 text-right font-medium">Facture en cours (HT)</th>
             </tr>
@@ -49,7 +49,7 @@ export default async function AdminClientsPage() {
                 <td className="px-4 py-3 font-mono text-xs text-slate-600">
                   {c.tiimeClientId}
                   <br />
-                  {c.netwoAccountId ?? "—"}
+                  {c.siret ?? <span className="text-red-600">SIRET manquant</span>}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{c._count.sims}</td>
                 <td className="px-4 py-3 text-right tabular-nums">

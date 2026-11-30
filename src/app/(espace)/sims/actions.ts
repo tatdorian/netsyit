@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireClientUser } from "@/lib/auth";
-import { reactivateSim, renameSim, suspendSim, terminateSim } from "@/lib/services/sims";
+import { cancelTermination, reactivateSim, renameSim, suspendSim, terminateSim } from "@/lib/services/sims";
 
 type Result = { error?: string };
 
@@ -13,7 +13,7 @@ async function run(fn: (clientId: string) => Promise<void>): Promise<Result> {
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erreur inattendue" };
   }
-  revalidatePath("/sims");
+  revalidatePath("/sims", "layout");
   revalidatePath("/tableau-de-bord");
   return {};
 }
@@ -29,4 +29,7 @@ export async function reactivateSimAction(simId: string) {
 }
 export async function terminateSimAction(simId: string) {
   return run((clientId) => terminateSim(clientId, simId));
+}
+export async function cancelTerminationAction(simId: string) {
+  return run((clientId) => cancelTermination(clientId, simId));
 }

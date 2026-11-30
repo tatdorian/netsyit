@@ -2,9 +2,9 @@ import { Prisma } from "@prisma/client";
 import { computePool, isSimBilledInPeriod } from "../billing";
 import { getPricingConfig, getVatRate } from "../config";
 import { prisma } from "../db";
-import { nextPeriod, periodLabel, periodStart, periodEnd, type Period } from "../period";
+import { nextPeriod, periodLabel, periodOf, periodStart, periodEnd, type Period } from "../period";
 import { getTiime } from "../tiime";
-import { syncUsage } from "./usage";
+import { syncNetwo } from "./usage";
 
 /**
  * Cycle de facturation :
@@ -25,7 +25,7 @@ async function billedSimCount(clientId: string, period: Period, onlyBeforeStart:
   const end = periodEnd(period);
   const sims = await prisma.sim.findMany({
     where: { clientId },
-    select: { createdAt: true, terminatedAt: true },
+    select: { createdAt: true, terminatedAt: true, status: true },
   });
   return sims.filter(
     (s) => isSimBilledInPeriod(s, start, end) && (!onlyBeforeStart || s.createdAt < start),
@@ -156,6 +156,8 @@ export interface CloseReport {
 /** Clôture un mois : surplus data, validation dans Tiime, ouverture du mois suivant. */
 export async function closePeriod(period: Period): Promise<CloseReport[]> {
   const pricing = getPricingConfig();
+  // Consommation définitive du mois depuis Netwo (une seule fois pour tout le parc)
+  await syncNetwo({ periods: [period], force: true });
   const clients = await prisma.client.findMany({ orderBy: { name: "asc" } });
   const reports: CloseReport[] = [];
 
@@ -175,8 +177,12 @@ export async function closePeriod(period: Period): Promise<CloseReport[]> {
       }
 
       const invoice = existing ?? (await openPeriodInvoice(client.id, period));
-      const usages = await syncUsage(client.id, period, { maxAgeMs: 0 });
-      const totalMb = usages.reduce((sum, u) => sum + u.dataMb, 0);
+      const start = periodStart(period);
+      const end = periodEnd(period);
+      const sims = (
+        await prisma.sim.findMany({ where: { clientId: client.id }, include: { usages: { where: { period } } } })
+      ).filter((s) => isSimBilledInPeriod(s, start, end));
+      const totalMb = sims.reduce((sum, s) => sum + (s.usages[0]?.dataMb ?? 0), 0);
       const pool = computePool(billed, totalMb, pricing);
 
       if (pool.overageCents > 0) {
@@ -229,4 +235,37 @@ export async function closePeriod(period: Period): Promise<CloseReport[]> {
     }
   }
   return reports;
+}
+
+/**
+ * Une commande annulée par Netwo avant activation ne doit pas être facturée :
+ * on ajoute un avoir sur la facture du mois de commande si elle est encore ouverte.
+ */
+export async function creditCancelledSim(simId: string): Promise<void> {
+  const pricing = getPricingConfig();
+  const sim = await prisma.sim.findUniqueOrThrow({ where: { id: simId } });
+  const period = periodOf(sim.createdAt);
+  const invoice = await prisma.invoice.findUnique({
+    where: { clientId_period: { clientId: sim.clientId, period } },
+  });
+  if (!invoice || invoice.status !== "DRAFT") {
+    console.warn(`[facturation] SIM ${simId} annulée mais facture ${period} déjà émise : avoir à faire manuellement`);
+    return;
+  }
+  await prisma.$transaction([
+    prisma.invoiceLine.create({
+      data: {
+        invoiceId: invoice.id,
+        description: `Annulation carte SIM non activée${sim.label ? ` (${sim.label})` : ""}`,
+        quantity: 1,
+        unitPriceCents: -pricing.simMonthlyPriceCents,
+        totalCents: -pricing.simMonthlyPriceCents,
+      },
+    }),
+    prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { totalHtCents: { decrement: pricing.simMonthlyPriceCents } },
+    }),
+  ]);
+  await trySyncInvoiceToTiime(invoice.id);
 }

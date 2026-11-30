@@ -14,7 +14,7 @@ export default async function DashboardPage() {
   const o = await getClientOverview(user.client.id, period);
   const top = [...o.rows].filter((r) => r.billed).sort((a, b) => b.dataMb - a.dataMb).slice(0, 5);
   const maxMb = Math.max(1, ...top.map((r) => r.dataMb));
-  const inService = o.counts.active + o.counts.pending + o.counts.suspended;
+  const inService = o.counts.active + o.counts.pending + o.counts.suspended + o.counts.terminationScheduled;
 
   return (
     <div className="space-y-6">
@@ -40,8 +40,9 @@ export default async function DashboardPage() {
           value={inService}
           hint={[
             `${o.counts.active} active(s)`,
-            o.counts.pending ? `${o.counts.pending} en cours d'envoi` : null,
+            o.counts.pending ? `${o.counts.pending} en activation` : null,
             o.counts.suspended ? `${o.counts.suspended} suspendue(s)` : null,
+            o.counts.terminationScheduled ? `${o.counts.terminationScheduled} en résiliation` : null,
           ]
             .filter(Boolean)
             .join(" · ")}

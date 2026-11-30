@@ -11,7 +11,10 @@ import { closePeriod, type CloseReport } from "@/lib/services/invoicing";
 const clientSchema = z.object({
   name: z.string().trim().min(2, "Nom requis"),
   tiimeClientId: z.string().trim().min(1, "Identifiant Tiime requis"),
-  netwoAccountId: z.string().trim().optional(),
+  siret: z
+    .string()
+    .transform((s) => s.replace(/\s/g, ""))
+    .pipe(z.string().regex(/^\d{14}$/, "SIRET à 14 chiffres")),
   userName: z.string().trim().min(2, "Nom du contact requis"),
   userEmail: z.string().trim().toLowerCase().email("Email invalide"),
   userPassword: z.string().min(10, "10 caractères minimum"),
@@ -38,7 +41,7 @@ export async function createClientAction(_prev: CreateClientState, formData: For
       data: {
         name: d.name,
         tiimeClientId: d.tiimeClientId,
-        netwoAccountId: d.netwoAccountId || null,
+        siret: d.siret,
         users: {
           create: {
             name: d.userName,

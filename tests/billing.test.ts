@@ -64,6 +64,21 @@ describe("cartes facturées sur un mois", () => {
       isSimBilledInPeriod({ createdAt: new Date(2026, 1, 1), terminatedAt: new Date(2026, 10, 10) }, start, end),
     ).toBe(true);
   });
+  it("résiliation Netwo effective le 1er du mois : plus facturée ce mois-là", () => {
+    expect(
+      isSimBilledInPeriod({ createdAt: new Date(2026, 1, 1), terminatedAt: new Date(2026, 10, 1) }, start, end),
+    ).toBe(false);
+  });
+  it("résiliation programmée au 1er du mois suivant : mois en cours dû", () => {
+    expect(
+      isSimBilledInPeriod({ createdAt: new Date(2026, 1, 1), terminatedAt: new Date(2026, 11, 1) }, start, end),
+    ).toBe(true);
+  });
+  it("commande annulée par Netwo : jamais facturée", () => {
+    expect(
+      isSimBilledInPeriod({ createdAt: new Date(2026, 10, 3), terminatedAt: null, status: "CANCELLED" }, start, end),
+    ).toBe(false);
+  });
   it("carte résiliée avant le mois : plus facturée", () => {
     expect(
       isSimBilledInPeriod({ createdAt: new Date(2026, 1, 1), terminatedAt: new Date(2026, 9, 30) }, start, end),

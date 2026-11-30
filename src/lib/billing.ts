@@ -83,15 +83,18 @@ export function computeMonthlyBill(
 
 /**
  * Une carte est facturée sur un mois si elle a été commandée avant la fin du mois
- * et n'a pas été résiliée avant le début du mois. Une carte résiliée en cours de mois
- * reste due pour ce mois (pas de prorata, pas de frais de mise en service).
+ * et que sa résiliation ne prend pas effet au plus tard le 1er de ce mois.
+ * Chez Netwo, une résiliation prend effet le 1er du mois suivant : le mois en cours
+ * reste dû (pas de prorata, pas de frais de mise en service).
+ * Une commande annulée par Netwo avant activation n'est jamais facturée.
  */
 export function isSimBilledInPeriod(
-  sim: { createdAt: Date; terminatedAt: Date | null },
+  sim: { createdAt: Date; terminatedAt: Date | null; status?: string },
   periodStart: Date,
   periodEnd: Date,
 ): boolean {
+  if (sim.status === "CANCELLED") return false;
   if (sim.createdAt >= periodEnd) return false;
-  if (sim.terminatedAt && sim.terminatedAt < periodStart) return false;
+  if (sim.terminatedAt && sim.terminatedAt <= periodStart) return false;
   return true;
 }

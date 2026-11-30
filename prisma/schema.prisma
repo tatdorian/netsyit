@@ -13,15 +13,28 @@ enum Role {
 }
 
 enum SimStatus {
-  PENDING // commandée, en cours d'envoi par Netwo
+  PENDING // souscription transmise à Netwo, activation en cours
   ACTIVE
   SUSPENDED
+  TERMINATION_SCHEDULED // résiliation programmée au 1er du mois suivant
   TERMINATED
+  CANCELLED // commande annulée par Netwo avant activation (non facturée)
+}
+
+enum SimType {
+  ESIM
+  PHYSICAL
 }
 
 enum OrderStatus {
-  CONFIRMED // transmise à Netwo
+  CONFIRMED // toutes les lignes ont été acceptées par Netwo
+  PARTIAL // certaines lignes ont été refusées
   FAILED
+}
+
+enum CdrKind {
+  VOICE
+  SMS
 }
 
 enum InvoiceStatus {
@@ -35,8 +48,8 @@ model Client {
   name           String
   /// Identifiant du client dans Tiime (le client y existe déjà)
   tiimeClientId  String
-  /// Identifiant du client / sous-compte côté Netwo
-  netwoAccountId String?
+  /// SIRET (14 chiffres), transmis à Netwo comme client final de chaque ligne
+  siret          String?
   createdAt      DateTime  @default(now())
   users          User[]
   sims           Sim[]
@@ -61,18 +74,23 @@ model Sim {
   client       Client     @relation(fields: [clientId], references: [id])
   orderId      String?
   order        Order?     @relation(fields: [orderId], references: [id])
-  /// Identifiant de la ligne chez Netwo
-  netwoLineId  String     @unique
-  iccid        String?
-  msisdn       String?
-  label        String?
-  status       SimStatus  @default(PENDING)
-  activatedAt  DateTime?
-  terminatedAt DateTime?
-  createdAt    DateTime   @default(now())
-  usages       SimUsage[]
+  /// subscription_id de la souscription mobile Netwo (API v2)
+  netwoSubscriptionId String     @unique
+  type                SimType
+  iccid               String?
+  msisdn              String?
+  /// Code d'activation eSIM (payload LPA à afficher en QR code)
+  esimActivationCode  String?
+  label               String?
+  status              SimStatus  @default(PENDING)
+  activatedAt         DateTime?
+  /// Date d'effet de la résiliation (1er du mois), passée ou programmée
+  terminatedAt        DateTime?
+  createdAt           DateTime   @default(now())
+  usages              SimUsage[]
 
   @@index([clientId])
+  @@index([msisdn])
 }
 
 /// Consommation d'une SIM sur une période (mois), synchronisée depuis Netwo
@@ -95,13 +113,11 @@ model Order {
   clientId         String
   client           Client      @relation(fields: [clientId], references: [id])
   createdById      String
+  simType          SimType
+  /// Nombre de cartes demandées
   quantity         Int
-  shippingName     String
-  shippingAddress  String
-  shippingZip      String
-  shippingCity     String
   status           OrderStatus @default(CONFIRMED)
-  netwoOrderId     String?
+  /// Détail des lignes refusées par Netwo
   errorMessage     String?
   createdAt        DateTime    @default(now())
   sims             Sim[]
@@ -134,4 +150,26 @@ model InvoiceLine {
   /// La ligne a bien été poussée sur la facture Tiime (sinon réessayée plus tard)
   syncedToTiime  Boolean  @default(false)
   createdAt      DateTime @default(now())
+}
+
+/// Ticket de consommation voix / SMS (CDR) importé depuis Netwo
+model Cdr {
+  /// "<kind>:<cdr_id Netwo>"
+  id          String   @id
+  kind        CdrKind
+  msisdn      String
+  direction   String
+  durationSec Int      @default(0)
+  occurredAt  DateTime
+  /// Format "YYYY-MM"
+  period      String
+
+  @@index([msisdn, period])
+}
+
+/// État des synchronisations (curseurs CDR, dernière synchro)
+model SyncState {
+  key       String   @id
+  cursor    String?
+  lastRunAt DateTime?
 }

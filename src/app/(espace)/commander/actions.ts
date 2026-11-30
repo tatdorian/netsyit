@@ -5,7 +5,13 @@ import { requireClientUser } from "@/lib/auth";
 import { orderSchema, placeOrder } from "@/lib/services/sims";
 
 export type OrderState =
-  | { error?: string; fieldErrors?: Record<string, string[] | undefined>; values?: Record<string, string> }
+  | {
+      error?: string;
+      fieldErrors?: Record<string, string[] | undefined>;
+      values?: Record<string, string>;
+      /** Commande partiellement acceptée par Netwo */
+      partial?: { created: number; errors: string[] };
+    }
   | undefined;
 
 export async function orderAction(_prev: OrderState, formData: FormData): Promise<OrderState> {
@@ -17,10 +23,17 @@ export async function orderAction(_prev: OrderState, formData: FormData): Promis
   if (!parsed.success) {
     return { error: "Merci de corriger le formulaire", fieldErrors: parsed.error.flatten().fieldErrors, values };
   }
+
+  let result;
   try {
-    await placeOrder(user.client.id, user.id, parsed.data);
+    result = await placeOrder(user.client.id, user.id, parsed.data);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erreur inattendue", values };
   }
-  redirect(`/sims?commande=ok&n=${parsed.data.quantity}`);
+
+  if (result.created === 0) {
+    return { error: "Aucune carte n'a pu être activée.", partial: result, values };
+  }
+  if (result.errors.length > 0) return { partial: result };
+  redirect(`/sims?commande=ok&n=${result.created}`);
 }

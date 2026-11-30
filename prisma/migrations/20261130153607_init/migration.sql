@@ -2,10 +2,16 @@
 CREATE TYPE "Role" AS ENUM ('ADMIN', 'CLIENT');
 
 -- CreateEnum
-CREATE TYPE "SimStatus" AS ENUM ('PENDING', 'ACTIVE', 'SUSPENDED', 'TERMINATED');
+CREATE TYPE "SimStatus" AS ENUM ('PENDING', 'ACTIVE', 'SUSPENDED', 'TERMINATION_SCHEDULED', 'TERMINATED', 'CANCELLED');
 
 -- CreateEnum
-CREATE TYPE "OrderStatus" AS ENUM ('CONFIRMED', 'FAILED');
+CREATE TYPE "SimType" AS ENUM ('ESIM', 'PHYSICAL');
+
+-- CreateEnum
+CREATE TYPE "OrderStatus" AS ENUM ('CONFIRMED', 'PARTIAL', 'FAILED');
+
+-- CreateEnum
+CREATE TYPE "CdrKind" AS ENUM ('VOICE', 'SMS');
 
 -- CreateEnum
 CREATE TYPE "InvoiceStatus" AS ENUM ('DRAFT', 'FINALIZED');
@@ -15,7 +21,7 @@ CREATE TABLE "Client" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "tiimeClientId" TEXT NOT NULL,
-    "netwoAccountId" TEXT,
+    "siret" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Client_pkey" PRIMARY KEY ("id")
@@ -39,9 +45,11 @@ CREATE TABLE "Sim" (
     "id" TEXT NOT NULL,
     "clientId" TEXT NOT NULL,
     "orderId" TEXT,
-    "netwoLineId" TEXT NOT NULL,
+    "netwoSubscriptionId" TEXT NOT NULL,
+    "type" "SimType" NOT NULL,
     "iccid" TEXT,
     "msisdn" TEXT,
+    "esimActivationCode" TEXT,
     "label" TEXT,
     "status" "SimStatus" NOT NULL DEFAULT 'PENDING',
     "activatedAt" TIMESTAMP(3),
@@ -69,13 +77,9 @@ CREATE TABLE "Order" (
     "id" TEXT NOT NULL,
     "clientId" TEXT NOT NULL,
     "createdById" TEXT NOT NULL,
+    "simType" "SimType" NOT NULL,
     "quantity" INTEGER NOT NULL,
-    "shippingName" TEXT NOT NULL,
-    "shippingAddress" TEXT NOT NULL,
-    "shippingZip" TEXT NOT NULL,
-    "shippingCity" TEXT NOT NULL,
     "status" "OrderStatus" NOT NULL DEFAULT 'CONFIRMED',
-    "netwoOrderId" TEXT,
     "errorMessage" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -110,20 +114,48 @@ CREATE TABLE "InvoiceLine" (
     CONSTRAINT "InvoiceLine_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "Cdr" (
+    "id" TEXT NOT NULL,
+    "kind" "CdrKind" NOT NULL,
+    "msisdn" TEXT NOT NULL,
+    "direction" TEXT NOT NULL,
+    "durationSec" INTEGER NOT NULL DEFAULT 0,
+    "occurredAt" TIMESTAMP(3) NOT NULL,
+    "period" TEXT NOT NULL,
+
+    CONSTRAINT "Cdr_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SyncState" (
+    "key" TEXT NOT NULL,
+    "cursor" TEXT,
+    "lastRunAt" TIMESTAMP(3),
+
+    CONSTRAINT "SyncState_pkey" PRIMARY KEY ("key")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Sim_netwoLineId_key" ON "Sim"("netwoLineId");
+CREATE UNIQUE INDEX "Sim_netwoSubscriptionId_key" ON "Sim"("netwoSubscriptionId");
 
 -- CreateIndex
 CREATE INDEX "Sim_clientId_idx" ON "Sim"("clientId");
+
+-- CreateIndex
+CREATE INDEX "Sim_msisdn_idx" ON "Sim"("msisdn");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "SimUsage_simId_period_key" ON "SimUsage"("simId", "period");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Invoice_clientId_period_key" ON "Invoice"("clientId", "period");
+
+-- CreateIndex
+CREATE INDEX "Cdr_msisdn_period_idx" ON "Cdr"("msisdn", "period");
 
 -- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "Client"("id") ON DELETE SET NULL ON UPDATE CASCADE;
