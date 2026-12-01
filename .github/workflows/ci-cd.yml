@@ -24,6 +24,10 @@ jobs:
     name: Typecheck, tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Factice : aucune connexion n'est ouverte dans ce job
+      DATABASE_URL: postgresql://netsyit:netsyit@localhost:5432/netsyit?schema=public
+      SESSION_SECRET: ci-build-session-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 
@@ -38,8 +42,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-        env:
-          SESSION_SECRET: ci-build-session-secret-0123456789abcdef
 
   database:
     name: Migrations et seed (PostgreSQL)
