@@ -1,0 +1,87 @@
+# Stack locale NetSYIT : PostgreSQL + portail + planificateur (Netwo et Tiime simulés par défaut).
+#   docker compose up -d --build        → http://localhost:3000
+#   docker compose run --rm seed        → données de démonstration (optionnel)
+# Les variables de .env (s'il existe) sont reprises ; DATABASE_URL est imposée vers le conteneur db.
+
+name: netsyit
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://netsyit:${POSTGRES_PASSWORD:-netsyit}@db:5432/netsyit?schema=public
+  SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me-in-production}
+  CRON_SECRET: ${CRON_SECRET:-dev-only-cron-secret}
+  NETWO_MOCK_STATE_FILE: /app/data/.netwo-mock-state.json
+  TZ: Europe/Paris
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netsyit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netsyit}
+      POSTGRES_DB: netsyit
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netsyit -d netsyit"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      target: runner
+    image: netsyit:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *app-env
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - app-data:/app/data
+
+  scheduler:
+    image: netsyit:local
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["node", "scheduler.mjs"]
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:-dev-only-cron-secret}
+      RUN_MIGRATIONS: "false"
+      TZ: Europe/Paris
+    healthcheck:
+      disable: true
+
+  # Données de démonstration (Netwo/Tiime simulés uniquement) : docker compose run --rm seed
+  seed:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: builder
+    image: netsyit:tools
+    user: node
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *app-env
+    command: ["sh", "-c", "npx prisma migrate deploy && npm run db:seed"]
+    volumes:
+      - app-data:/app/data
+
+volumes:
+  db-data:
+  app-data:

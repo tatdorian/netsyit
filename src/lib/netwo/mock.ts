@@ -20,7 +20,8 @@ import { NetwoError } from "./types";
  */
 
 const ACTIVATION_DELAY_MS = 60_000;
-const STATE_FILE = path.join(process.cwd(), ".netwo-mock-state.json");
+// NETWO_MOCK_STATE_FILE permet de placer l'état sur un volume partagé (Docker : app + seed).
+const STATE_FILE = process.env.NETWO_MOCK_STATE_FILE || path.join(process.cwd(), ".netwo-mock-state.json");
 
 interface MockSub {
   createdAt: number;

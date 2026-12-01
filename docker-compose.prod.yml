@@ -1,0 +1,58 @@
+# Déploiement NetSYIT sur un serveur, à partir de l'image publiée par la CI (GHCR).
+#   cp .env.example .env   puis renseigner les secrets (voir README, section Docker)
+#   docker compose -f docker-compose.prod.yml up -d
+# Le portail écoute sur 127.0.0.1:3000 : placez-le derrière un reverse proxy HTTPS
+# (le cookie de session est « Secure » en production).
+
+name: netsyit
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netsyit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit être défini dans .env}
+      POSTGRES_DB: netsyit
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netsyit -d netsyit"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    image: ${NETSYIT_IMAGE:-ghcr.io/tatdorian/netsyit:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://netsyit:${POSTGRES_PASSWORD}@db:5432/netsyit?schema=public
+      NETWO_MOCK_STATE_FILE: /app/data/.netwo-mock-state.json
+      TZ: Europe/Paris
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    volumes:
+      - app-data:/app/data
+
+  scheduler:
+    image: ${NETSYIT_IMAGE:-ghcr.io/tatdorian/netsyit:latest}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["node", "scheduler.mjs"]
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET doit être défini dans .env}
+      RUN_MIGRATIONS: "false"
+      TZ: Europe/Paris
+    healthcheck:
+      disable: true
+
+volumes:
+  db-data:
+  app-data:
